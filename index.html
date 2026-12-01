@@ -578,4 +578,34 @@
               </div>
             )}
 
-            <nav className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-2.5rem)] max-w-md bg-[#18181B]/95 backdrop-blur
+            <nav className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-2.5rem)] max-w-md bg-[#18181B]/95 backdrop-blur-md border border-zinc-800/80 p-1.5 rounded-full grid grid-cols-2 gap-1.5 shadow-2xl">
+              <button
+                onClick={() => setActiveTab('home')}
+                style={activeTab === 'home' ? { backgroundColor: DEFAULT_ACCENT, color: '#09090B' } : {}}
+                className={`py-3 rounded-full text-xs font-semibold transition-all ${
+                  activeTab === 'home' ? 'shadow-sm' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Podsumowanie
+              </button>
+              <button
+                onClick={() => setActiveTab('timer')}
+                style={activeTab === 'timer' ? { backgroundColor: activeColor, color: '#09090B' } : {}}
+                className={`py-3 rounded-full text-xs font-semibold transition-all ${
+                  activeTab === 'timer' ? 'shadow-sm' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Stoper
+              </button>
+            </nav>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+
