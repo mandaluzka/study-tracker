@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="google" content="notranslate" />
+  <title>Study Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Great+Vibes&display=swap&subset=latin,latin-ext" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <style>
+    body {
+      background-color: #09090B;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .script-signature {
+      font-family: 'Alex Brush', 'Great Vibes', 'Snell Roundhand', 'Segoe Script', cursive;
+      font-style: italic;
+      font-weight: 400;
+      font-size: 1.85rem;
+      line-height: 1.05;
+      letter-spacing: 0.02em;
+      text-shadow: 0 0 12px rgba(194, 153, 169, 0.25);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+  <script>
+    (function () {
+      const manifest = {
+        name: 'Study Tracker',
+        short_name: 'Study Tracker',
+        start_url: './',
+        scope: './',
+        display: 'standalone',
+        background_color: '#09090B',
+        theme_color: '#09090B',
+        icons: [
+          {
+            src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="48" fill="#18181B"/><circle cx="96" cy="96" r="54" fill="none" stroke="#C299A9" stroke-width="14"/><path d="M96 64v34l22 14" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" fill="none"/></svg>'),
+            sizes: '192x192',
+            type: 'image/svg+xml',
+            purpose: 'any'
+          }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = URL.createObjectURL(blob);
+      document.head.appendChild(link);
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script>
+    (function () {
+      const e = React.createElement;
+      const { useState, useEffect, useMemo } = React;
+
+      const COLOR_PALETTE = [
+        { name: 'Pudrowy róż', hex: '#C299A9' },
+        { name: 'Jasny pudrowy', hex: '#D8B4C2' },
+        { name: 'Różany kwarc', hex: '#E5C6D2' },
+        { name: 'Brzoskwiniowy róż', hex: '#D49A9E' },
+        { name: 'Koralowy pudrowy', hex: '#C98A95' },
+        { name: 'Malinowy przygaszony', hex: '#B57991' },
+        { name: 'Śliwkowy róż', hex: '#A46E88' },
+        { name: 'Wrzosowy róż', hex: '#B388A6' },
+        { name: 'Lawendowy róż', hex: '#C39BB8' },
+        { name: 'Jagodowy ciemny', hex: '#8F5B74' },
+        { name: 'Biały', hex: '#FFFFFF' },
+      ];
+
+      const DEFAULT_ACCENT = '#C299A9';
+      const STORAGE_SUBJECTS = 'study_tracker_subjects_v2';
+      const STORAGE_SESSIONS = 'study_tracker_sessions_v2';
+
+      const DEFAULT_SUBJECTS = [
+        { id: '1', name: 'Matematyka', color: '#C299A9' },
+        { id: '2', name: 'Angielski', color: '#D8B4C2' },
+        { id: '3', name: 'Historia', color: '#B57991' },
+      ];
+
+      function formatDuration(totalSeconds) {
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        const secs = totalSeconds % 60;
+        if (hrs > 0) return hrs + ' godz. ' + mins + ' min';
+        if (mins > 0) return mins + ' min ' + secs + ' sek';
+        return secs + ' sek';
+      }
+
+      function formatTimerDisplay(totalSeconds) {
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        const secs = totalSeconds % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return hrs > 0 ? pad(hrs) + ':' + pad(mins) + ':' + pad(secs) : pad(mins) + ':' + pad(secs);
+      }
+
+      function isSameDay(d1, d2) {
+        return d1.getFullYear() === d2.getFullYear() &&
+          d1.getMonth() === d2.getMonth() &&
+          d1.getDate() === d2.getDate();
+      }
+
+      function isSameWeek(date, now) {
+        const getMonday = (d) => {
+          const copy = new Date(d);
+          const day = copy.getDay();
+          const diff = copy.getDate() - day + (day === 0 ? -6 : 1);
+          copy.setDate(diff);
+          copy.setHours(0, 0, 0, 0);
+          return copy;
+        };
+        return getMonday(date).getTime() === getMonday(now).getTime();
+      }
+
+      function isSameMonth(d1, d2) {
+        return d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth();
+      }
+
+      function App() {
+        const [activeTab, setActiveTab] = useState('home');
+        const [period, setPeriod] = useState('day');
+
+        const [subjects, setSubjects] = useState(() => {
+          try {
+            const saved = localStorage.getItem(STORAGE_SUBJECTS);
+            return saved ? JSON.parse(saved) : DEFAULT_SUBJECTS;
+          } catch (err) {
+            return DEFAULT_SUBJECTS;
+          }
+        });
+
+        const [sessions, setSessions] = useState(() => {
+          try {
+            const saved = localStorage.getItem(STORAGE_SESSIONS);
+            return saved ? JSON.parse(saved) : [];
+          } catch (err) {
+            return [];
+          }
+        });
+
+        const [selectedSubjectId, setSelectedSubjectId] = useState(() => (subjects[0] && subjects[0].id) || '1');
+        const [newSubjectName, setNewSubjectName] = useState('');
+        const [newSubjectColor, setNewSubjectColor] = useState(COLOR_PALETTE[0].hex);
+        const [isAddingSubject, setIsAddingSubject] = useState(false);
+        const [isEditingColor, setIsEditingColor] = useState(false);
+        const [confirmDeleteSubject, setConfirmDeleteSubject] = useState(false);
+
+        const [seconds, setSeconds] = useState(0);
+        const [isRunning, setIsRunning] = useState(false);
+        const [savedToast, setSavedToast] = useState(null);
+
+        useEffect(() => {
+          try { localStorage.setItem(STORAGE_SUBJECTS, JSON.stringify(subjects)); } catch (err) {}
+        }, [subjects]);
+
+        useEffect(() => {
+          try { localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(sessions)); } catch (err) {}
+        }, [sessions]);
+
+        useEffect(() => {
+          if (!isRunning) return;
+          const interval = setInterval(() => setSeconds((prev) => prev + 1), 1000);
+          return () => clearInterval(interval);
+        }, [isRunning]);
+
+        const selectedSubject = useMemo(
+          () => subjects.find((s) => s.id === selectedSubjectId) || subjects[0],
+          [subjects, selectedSubjectId]
+        );
+
+        const activeColor = (selectedSubject && selectedSubject.color) || DEFAULT_ACCENT;
+
+        const handleAddSubject = (ev) => {
+          ev.preventDefault();
+          const trimmed = newSubjectName.trim();
+          if (!trimmed) return;
+          const existing = subjects.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+          if (existing) {
+            setSelectedSubjectId(existing.id);
+          } else {
+            const created = { id: String(Date.now()), name: trimmed, color: newSubjectColor };
+            setSubjects((prev) => [...prev, created]);
+            setSelectedSubjectId(created.id);
+          }
+          setNewSubjectName('');
+          setIsAddingSubject(false);
+          setConfirmDeleteSubject(false);
+        };
+
+        const handleUpdateSubjectColor = (hex) => {
+          if (!selectedSubject) return;
+          setSubjects((prev) =>
+            prev.map((s) => (s.id === selectedSubject.id ? Object.assign({}, s, { color: hex }) : s))
+          );
+        };
+
+        const handleDeleteSubject = () => {
+          if (!selectedSubject) return;
+          const remaining = subjects.filter((s) => s.id !== selectedSubject.id);
+          setSubjects(remaining);
+          setConfirmDeleteSubject(false);
+          setIsEditingColor(false);
+          if (remaining.length > 0) {
+            setSelectedSubjectId(remaining[0].id);
+          } else {
+            setSelectedSubjectId('');
+            setIsAddingSubject(true);
+          }
+        };
+
+        const handleSaveSession = () => {
+          if (seconds < 1 || !selectedSubject) return;
+          const newSession = {
+            id: String(Date.now()),
+            subjectId: selectedSubject.id,
+            subjectName: selectedSubject.name,
+            subjectColor: selectedSubject.color || DEFAULT_ACCENT,
+            durationSeconds: seconds,
+            date: new Date().toISOString(),
+          };
+          setSessions((prev) => [newSession, ...prev]);
+          setIsRunning(false);
+          setSeconds(0);
+          setSavedToast('Zapisano: ' + selectedSubject.name + ' (' + formatDuration(seconds) + ')');
+          setTimeout(() => setSavedToast(null), 3000);
+        };
+
+        const getSessionColor = (session) => {
+          const found = subjects.find((s) => s.id === session.subjectId || s.name === session.subjectName);
+          return (found && found.color) || session.subjectColor || DEFAULT_ACCENT;
+        };
+
+        const filteredSessions = useMemo(() => {
+          const now = new Date();
+          return sessions.filter((s) => {
+            const d = new Date(s.date);
+            if (period === 'day') return isSameDay(d, now);
+            if (period === 'week') return isSameWeek(d, now);
+            return isSameMonth(d, now);
+          });
+        }, [sessions, period]);
+
+        const totalPeriodSeconds = useMemo(
+          () => filteredSessions.reduce((acc, s) => acc + s.durationSeconds, 0),
+          [filteredSessions]
+        );
+
+        const breakdownBySubject = useMemo(() => {
+          const map = new Map();
+          filteredSessions.forEach((s) => {
+            const prev = map.get(s.subjectName) || { seconds: 0, color: getSessionColor(s) };
+            map.set(s.subjectName, { seconds: prev.seconds + s.durationSeconds, color: getSessionColor(s) });
+          });
+          return Array.from(map.entries())
+            .map(([name, info]) => ({
+              name,
+              seconds: info.seconds,
+              color: info.color,
+            }))
+            .sort((a, b) => b.seconds - a.seconds);
+        }, [filteredSessions, subjects]);
+
+        const periodLabels = { day: 'Dzisiaj', week: 'Ten tydzień', month: 'Ten miesiąc' };
+
+        const renderSignature = () =>
+          e('div', {
+            className: 'px-3.5 py-1.5 rounded-2xl shrink-0 flex flex-col items-center justify-center relative',
+            style: { backgroundColor: DEFAULT_ACCENT + '1A' }
+          },
+            e('span', {
+              className: 'script-signature block',
+              style: { color: DEFAULT_ACCENT }
+            }, 'Milena Kalita'),
+            e('svg', {
+              viewBox: '0 0 140 12',
+              className: 'w-24 h-2.5 -mt-0.5 overflow-visible',
+              fill: 'none'
+            },
+              e('path', {
+                d: 'M4 6 C 28 11, 52 1, 74 6 C 96 11, 118 2, 136 7',
+                stroke: DEFAULT_ACCENT,
+                strokeWidth: '1.3',
+                strokeLinecap: 'round',
+                opacity: '0.8'
+              }),
+              e('path', {
+                d: 'M122 5 C 132 1, 138 6, 131 10',
+                stroke: DEFAULT_ACCENT,
+                strokeWidth: '1.2',
+                strokeLinecap: 'round',
+                opacity: '0.7'
+              })
+            )
+          );
+
+        const renderHome = () =>
+          e('div', { className: 'space-y-6' },
+            e('header', { className: 'flex items-center justify-between gap-2 px-1' },
+              e('div', null,
+                e('p', { className: 'text-xs uppercase tracking-widest text-zinc-400' }, 'Twój postęp'),
+                e('h1', { className: 'text-2xl font-semibold tracking-tight mt-0.5' }, 'Czas nauki')
+              ),
+              renderSignature()
+            ),
+            e('div', { className: 'bg-[#18181B] p-1.5 rounded-full grid grid-cols-3 gap-1' },
+              ['day', 'week', 'month'].map((key) => {
+                const active = period === key;
+                return e('button', {
+                  key,
+                  onClick: () => setPeriod(key),
+                  style: active ? { backgroundColor: DEFAULT_ACCENT, color: '#09090B' } : {},
+                  className: 'py-2.5 rounded-full text-xs font-semibold transition-all ' + (active ? 'shadow-sm' : 'text-zinc-400 hover:text-white')
+                }, key === 'day' ? 'Dzień' : key === 'week' ? 'Tydzień' : 'Miesiąc');
+              })
+            ),
+            e('div', { className: 'bg-[#18181B] rounded-3xl p-6 space-y-5' },
+              e('div', null,
+                e('p', { className: 'text-xs text-zinc-400' }, periodLabels[period] + ' — łącznie'),
+                e('p', { className: 'text-3xl font-bold tracking-tight mt-1' },
+                  totalPeriodSeconds > 0 ? formatDuration(totalPeriodSeconds) : '0 min'
+                )
+              ),
+              breakdownBySubject.length > 0
+                ? e('div', { className: 'space-y-3.5 pt-2 border-t border-zinc-800/80' },
+                    breakdownBySubject.map((item) => {
+                      const pct = totalPeriodSeconds > 0 ? Math.round((item.seconds / totalPeriodSeconds) * 100) : 0;
+                      return e('div', { key: item.name, className: 'space-y-1.5' },
+                        e('div', { className: 'flex justify-between items-center text-sm' },
+                          e('span', { className: 'font-medium text-zinc-100 flex items-center gap-2' },
+                            e('span', { className: 'w-2.5 h-2.5 rounded-full shrink-0', style: { backgroundColor: item.color } }),
+                            item.name
+                          ),
+                          e('span', { className: 'text-zinc-400 text-xs' }, formatDuration(item.seconds) + ' (' + pct + '%)')
+                        ),
+                        e('div', { className: 'w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden' },
+                          e('div', { className: 'h-full rounded-full transition-all duration-500', style: { width: pct + '%', backgroundColor: item.color } })
+                        )
+                      );
+                    })
+                  )
+                : e('p', { className: 'text-sm text-zinc-500 pt-1' },
+                    'Brak zapisanych sesji w tym okresie. Przejdź do stopera, aby zacząć naukę.'
+                  )
+            ),
+            e('section', { className: 'space-y-3' },
+              e('div', { className: 'flex items-center justify-between px-1' },
+                e('h2', { className: 'text-base font-semibold text-zinc-200' }, 'Ostatnie sesje'),
+                e('span', { className: 'text-xs text-zinc-500' }, sessions.length + ' zapisanych')
+              ),
+              sessions.length === 0
+                ? e('div', { className: 'bg-[#18181B] rounded-3xl p-6 text-center space-y-3' },
+                    e('p', { className: 'text-sm text-zinc-400' }, 'Nie masz jeszcze żadnej zapisanej sesji nauki.'),
+                    e('button', {
+                      onClick: () => setActiveTab('timer'),
+                      style: { backgroundColor: DEFAULT_ACCENT, color: '#09090B' },
+                      className: 'px-5 py-2.5 rounded-full text-xs font-semibold'
+                    }, 'Włącz pierwszy stoper')
+                  )
+                : e('div', { className: 'space-y-2.5' },
+                    sessions.slice(0, 15).map((session) => {
+                      const dateObj = new Date(session.date);
+                      const dateStr = dateObj.toLocaleDateString('pl-PL', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const badgeColor = getSessionColor(session);
+                      return e('div', {
+                        key: session.id,
+                        className: 'bg-[#18181B] rounded-3xl px-5 py-4 flex items-center justify-between'
+                      },
+                        e('div', { className: 'flex items-center gap-3.5' },
+                          e('div', { className: 'w-3 h-3 rounded-full shrink-0', style: { backgroundColor: badgeColor } }),
+                          e('div', null,
+                            e('p', { className: 'font-medium text-sm text-white' }, session.subjectName),
+                            e('p', { className: 'text-xs text-zinc-500 mt-0.5' }, dateStr)
+                          )
+                        ),
+                        e('span', {
+                          className: 'text-xs font-semibold px-3.5 py-1.5 rounded-full',
+                          style: { backgroundColor: badgeColor + '24', color: badgeColor }
+                        }, formatDuration(session.durationSeconds))
+                      );
+                    })
+                  )
+            )
+          );
+
+        const renderPaletteGrid = (currentHex, onSelect) =>
+          e('div', { className: 'grid grid-cols-6 gap-2.5 pt-1' },
+            COLOR_PALETTE.map((swatch) => {
+              const isSelected = currentHex === swatch.hex;
+              return e('button', {
+                key: swatch.hex,
+                type: 'button',
+                onClick: () => onSelect(swatch.hex),
+                title: swatch.name,
+                className: 'h-9 rounded-full flex items-center justify-center transition-transform active:scale-95',
+                style: {
+                  backgroundColor: swatch.hex,
+                  boxShadow: isSelected ? '0 0 0 2px #18181B, 0 0 0 4px #FFFFFF' : 'none',
+                }
+              }, isSelected ? e('span', { className: 'text-xs font-bold text-[#09090B]' }, '✓') : null);
+            })
+          );
+
+        const renderTimer = () =>
+          e('div', { className: 'flex flex-col justify-between flex-1 space-y-6' },
+            e('header', { className: 'flex items-center justify-between gap-2 px-1' },
+              e('div', null,
+                e('p', { className: 'text-xs uppercase tracking-widest text-zinc-400' }, 'Tryb skupienia'),
+                e('h1', { className: 'text-2xl font-semibold tracking-tight mt-0.5' }, 'Stoper nauki')
+              ),
+              renderSignature()
+            ),
+            e('div', { className: 'bg-[#18181B] rounded-3xl p-5 space-y-3.5' },
+              e('div', { className: 'flex items-center justify-between gap-2' },
+                e('span', { className: 'text-xs text-zinc-400 font-medium' }, 'Przedmiot'),
+                e('div', { className: 'flex items-center gap-1.5' },
+                  selectedSubject && !isRunning
+                    ? e('button', {
+                        type: 'button',
+                        onClick: () => {
+                          setConfirmDeleteSubject((v) => !v);
+                          setIsEditingColor(false);
+                          setIsAddingSubject(false);
+                        },
+                        className: 'text-xs font-semibold px-3 py-1.5 rounded-full bg-zinc-900 text-zinc-400 hover:text-white transition'
+                      }, 'Usuń')
+                    : null,
+                  selectedSubject
+                    ? e('button', {
+                        type: 'button',
+                        onClick: () => {
+                          setIsEditingColor((v) => !v);
+                          setIsAddingSubject(false);
+                          setConfirmDeleteSubject(false);
+                        },
+                        className: 'text-xs font-semibold px-3 py-1.5 rounded-full bg-zinc-900 text-zinc-300 hover:text-white flex items-center gap-1.5 transition'
+                      },
+                        e('span', { className: 'w-2.5 h-2.5 rounded-full', style: { backgroundColor: activeColor } }),
+                        isEditingColor ? 'Gotowe' : 'Kolor'
+                      )
+                    : null,
+                  e('button', {
+                    type: 'button',
+                    onClick: () => {
+                      setIsAddingSubject((v) => !v);
+                      setIsEditingColor(false);
+                      setConfirmDeleteSubject(false);
+                    },
+                    style: { color: DEFAULT_ACCENT },
+                    className: 'text-xs font-semibold px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 transition'
+                  }, isAddingSubject ? 'Anuluj' : '+ Dodaj')
+                )
+              ),
+              confirmDeleteSubject && selectedSubject
+                ? e('div', { className: 'bg-zinc-900/95 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5' },
+                    e('p', { className: 'text-xs text-zinc-300' },
+                      'Usunąć przedmiot ',
+                      e('strong', { className: 'text-white' }, selectedSubject.name),
+                      '? Zapisane sesje pozostaną w historii.'
+                    ),
+                    e('div', { className: 'grid grid-cols-2 gap-2' },
+                      e('button', {
+                        type: 'button',
+                        onClick: () => setConfirmDeleteSubject(false),
+                        className: 'py-2 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-300'
+                      }, 'Anuluj'),
+                      e('button', {
+                        type: 'button',
+                        onClick: handleDeleteSubject,
+                        style: { backgroundColor: DEFAULT_ACCENT, color: '#09090B' },
+                        className: 'py-2 rounded-full text-xs font-semibold'
+                      }, 'Tak, usuń')
+                    )
+                  )
+                : null,
+              isEditingColor && selectedSubject
+                ? e('div', { className: 'bg-zinc-900/90 rounded-2xl p-3.5 space-y-2.5' },
+                    e('div', { className: 'flex items-center justify-between text-xs' },
+                      e('span', { className: 'text-zinc-400' }, 'Kolor dla: ', e('strong', { className: 'text-white' }, selectedSubject.name)),
+                      e('span', { className: 'text-zinc-400' }, (COLOR_PALETTE.find((p) => p.hex === activeColor) || {}).name || 'Kolor')
+                    ),
+                    renderPaletteGrid(activeColor, handleUpdateSubjectColor)
+                  )
+                : null,
+              isAddingSubject
+                ? e('form', { onSubmit: handleAddSubject, className: 'space-y-3 bg-zinc-900/90 rounded-2xl p-3.5' },
+                    e('div', { className: 'flex gap-2' },
+                      e('input', {
+                        type: 'text',
+                        value: newSubjectName,
+                        onChange: (ev) => setNewSubjectName(ev.target.value),
+                        placeholder: 'Nazwa przedmiotu (np. Biologia)...',
+                        className: 'flex-1 bg-zinc-950 text-white text-sm px-4 py-2.5 rounded-full outline-none border border-zinc-800 focus:border-[#C299A9]'
+                      }),
+                      e('button', {
+                        type: 'submit',
+                        style: { backgroundColor: newSubjectColor, color: '#09090B' },
+                        className: 'px-5 py-2.5 rounded-full text-xs font-semibold shrink-0'
+                      }, 'Zapisz')
+                    ),
+                    e('div', { className: 'space-y-1.5' },
+                      e('div', { className: 'flex justify-between text-[11px] text-zinc-400 px-1' },
+                        e('span', null, 'Wybierz kolor'),
+                        e('span', null, (COLOR_PALETTE.find((p) => p.hex === newSubjectColor) || {}).name || '')
+                      ),
+                      renderPaletteGrid(newSubjectColor, setNewSubjectColor)
+                    )
+                  )
+                : e('div', { className: 'flex gap-2 overflow-x-auto pb-1 no-scrollbar' },
+                    subjects.map((subj) => {
+                      const isSelected = subj.id === (selectedSubject && selectedSubject.id);
+                      const pillColor = subj.color || DEFAULT_ACCENT;
+                      return e('button', {
+                        key: subj.id,
+                        disabled: isRunning,
+                        onClick: () => {
+                          setSelectedSubjectId(subj.id);
+                          setConfirmDeleteSubject(false);
+                        },
+                        style: isSelected ? { backgroundColor: pillColor, color: '#09090B' } : {},
+                        className: 'px-4 py-2.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ' +
+                          (isSelected ? 'shadow-sm' : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800') +
+                          (isRunning && !isSelected ? ' opacity-40 cursor-not-allowed' : '')
+                      },
+                        e('span', {
+                          className: 'w-2 h-2 rounded-full shrink-0',
+                          style: { backgroundColor: isSelected ? '#09090B' : pillColor }
+                        }),
+                        subj.name
+                      );
+                    })
+                  )
+            ),
+            e('div', { className: 'flex flex-col items-center justify-center my-auto py-4' },
+              e('div', {
+                className: 'w-64 h-64 rounded-full bg-[#18181B] flex flex-col items-center justify-center relative transition-all duration-500',
+                style: {
+                  boxShadow: isRunning
+                    ? '0 0 45px ' + activeColor + '45, inset 0 0 0 3px ' + activeColor
+                    : 'inset 0 0 0 2px ' + activeColor + '55',
+                }
+              },
+                e('span', {
+                  className: 'text-xs uppercase tracking-widest font-semibold mb-2 px-3 py-1 rounded-full',
+                  style: { backgroundColor: activeColor + '20', color: activeColor }
+                }, selectedSubject ? selectedSubject.name : 'Dodaj przedmiot'),
+                e('span', { className: 'text-5xl font-bold tracking-wider tabular-nums' }, formatTimerDisplay(seconds)),
+                e('span', { className: 'text-xs text-zinc-500 mt-2' },
+                  isRunning ? 'Sesja w toku...' : seconds > 0 ? 'Wstrzymano' : 'Gotowa do nauki'
+                )
+              )
+            ),
+            e('div', { className: 'space-y-3' },
+              !isRunning
+                ? e('button', {
+                    disabled: !selectedSubject,
+                    onClick: () => setIsRunning(true),
+                    style: { backgroundColor: activeColor, color: '#09090B' },
+                    className: 'w-full py-4 rounded-full font-semibold text-base shadow-md active:scale-[0.98] transition-transform disabled:opacity-40'
+                  }, seconds > 0 ? 'Wznów naukę' : 'Start')
+                : e('button', {
+                    onClick: () => setIsRunning(false),
+                    className: 'w-full py-4 rounded-full font-semibold text-base bg-zinc-800 text-white active:scale-[0.98] transition-transform'
+                  }, 'Pauza'),
+              seconds > 0
+                ? e('div', { className: 'grid grid-cols-2 gap-3' },
+                    e('button', {
+                      onClick: () => { setIsRunning(false); setSeconds(0); },
+                      className: 'py-3.5 rounded-full text-sm font-medium bg-[#18181B] text-zinc-400 hover:text-white transition'
+                    }, 'Resetuj'),
+                    e('button', {
+                      onClick: handleSaveSession,
+                      style: { borderColor: activeColor, color: activeColor },
+                      className: 'py-3.5 rounded-full text-sm font-semibold bg-[#18181B] border transition'
+                    }, 'Zapisz sesję')
+                  )
+                : null
+            )
+          );
+
+        return e('div', { className: 'min-h-screen bg-[#09090B] text-white flex justify-center' },
+          e('div', { className: 'w-full max-w-md min-h-screen flex flex-col justify-between px-5 pt-7 pb-28 relative' },
+            savedToast
+              ? e('div', {
+                  className: 'fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#18181B] px-5 py-3 rounded-full text-sm font-medium shadow-lg text-white border',
+                  style: { borderColor: activeColor }
+                }, savedToast)
+              : null,
+            activeTab === 'home' ? renderHome() : renderTimer(),
+            e('nav', { className: 'fixed bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-2.5rem)] max-w-md bg-[#18181B]/95 backdrop-blur-md border border-zinc-800/80 p-1.5 rounded-full grid grid-cols-2 gap-1.5 shadow-2xl' },
+              e('button', {
+                onClick: () => setActiveTab('home'),
+                style: activeTab === 'home' ? { backgroundColor: DEFAULT_ACCENT, color: '#09090B' } : {},
+                className: 'py-3 rounded-full text-xs font-semibold transition-all ' + (activeTab === 'home' ? 'shadow-sm' : 'text-zinc-400 hover:text-white')
+              }, 'Podsumowanie'),
+              e('button', {
+                onClick: () => setActiveTab('timer'),
+                style: activeTab === 'timer' ? { backgroundColor: activeColor, color: '#09090B' } : {},
+                className: 'py-3 rounded-full text-xs font-semibold transition-all ' + (activeTab === 'timer' ? 'shadow-sm' : 'text-zinc-400 hover:text-white')
+              }, 'Stoper')
+            )
+          )
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+    })();
+  </script>
+</body>
+</html>
